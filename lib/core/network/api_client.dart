@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../constants/app_constants.dart';
+import '../error/exceptions.dart';
 
 /// Custom logging interceptor for API requests and responses
 class LoggingInterceptor extends Interceptor {
@@ -23,7 +24,9 @@ class LoggingInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
     debugPrint('╔══════════════════════════════════════════════════════════╗');
-    debugPrint('║ ✅ RESPONSE [${response.statusCode}]: ${response.requestOptions.uri}');
+    debugPrint(
+      '║ ✅ RESPONSE [${response.statusCode}]: ${response.requestOptions.uri}',
+    );
     debugPrint('╠══════════════════════════════════════════════════════════╣');
     debugPrint('║ Data: ${response.data}');
     debugPrint('╚══════════════════════════════════════════════════════════╝');
@@ -33,7 +36,9 @@ class LoggingInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     debugPrint('╔══════════════════════════════════════════════════════════╗');
-    debugPrint('║ ❌ ERROR [${err.response?.statusCode}]: ${err.requestOptions.uri}');
+    debugPrint(
+      '║ ❌ ERROR [${err.response?.statusCode}]: ${err.requestOptions.uri}',
+    );
     debugPrint('╠══════════════════════════════════════════════════════════╣');
     debugPrint('║ Message: ${err.message}');
     debugPrint('║ Error: ${err.error}');
@@ -125,7 +130,7 @@ class ErrorInterceptor extends Interceptor {
         throw ServerException(
           message: _extractMessage(data, 'Server error'),
           statusCode: statusCode,
-          requestOptions: err.requestOptions,
+          // requestOptions: err.requestOptions,
         );
       default:
         throw ApiException(
@@ -164,11 +169,11 @@ class AuthInterceptor extends Interceptor {
     if (_authToken != null && _authToken!.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $_authToken';
     }
-    
+
     // Add default headers
     options.headers['Accept'] = 'application/json';
     options.headers['Content-Type'] = 'application/json';
-    
+
     super.onRequest(options, handler);
   }
 }
@@ -192,7 +197,7 @@ class RetryInterceptor extends Interceptor {
   ) async {
     if (_shouldRetry(err) && retries > 0) {
       await Future.delayed(retryDelay);
-      
+
       try {
         final response = await dio.request(
           err.requestOptions.path,
@@ -213,9 +218,9 @@ class RetryInterceptor extends Interceptor {
 
   bool _shouldRetry(DioException error) {
     return error.type == DioExceptionType.connectionError ||
-           error.type == DioExceptionType.connectionTimeout ||
-           error.type == DioExceptionType.receiveTimeout ||
-           (error.response?.statusCode ?? 0) >= 500;
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        (error.response?.statusCode ?? 0) >= 500;
   }
 }
 
@@ -237,11 +242,14 @@ class ApiClient {
     _dio = Dio(
       BaseOptions(
         baseUrl: baseUrl ?? 'https://jsonplaceholder.typicode.com',
-        connectTimeout: connectTimeout ?? 
+        connectTimeout:
+            connectTimeout ??
             const Duration(milliseconds: AppConstants.connectTimeout),
-        receiveTimeout: receiveTimeout ?? 
+        receiveTimeout:
+            receiveTimeout ??
             const Duration(milliseconds: AppConstants.receiveTimeout),
-        sendTimeout: sendTimeout ?? 
+        sendTimeout:
+            sendTimeout ??
             const Duration(milliseconds: AppConstants.sendTimeout),
         headers: {
           'Content-Type': 'application/json',
@@ -253,23 +261,23 @@ class ApiClient {
 
     // Add interceptors in order
     final interceptors = <Interceptor>[];
-    
+
     // Logging interceptor first to log original request
     if (enableLogging && kDebugMode) {
       interceptors.add(LoggingInterceptor());
     }
-    
+
     // Auth interceptor
     interceptors.add(_authInterceptor);
-    
+
     // Retry interceptor
     if (enableRetry) {
       interceptors.add(RetryInterceptor(dio: _dio));
     }
-    
+
     // Error interceptor last to handle all errors
     interceptors.add(ErrorInterceptor(onUnauthorized: onUnauthorized));
-    
+
     _dio.interceptors.addAll(interceptors);
   }
 
@@ -444,9 +452,9 @@ class ApiClient {
       path,
       data: data,
       queryParameters: queryParameters,
-      options: options?.copyWith(
-        contentType: 'multipart/form-data',
-      ) ?? Options(contentType: 'multipart/form-data'),
+      options:
+          options?.copyWith(contentType: 'multipart/form-data') ??
+          Options(contentType: 'multipart/form-data'),
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
     );
@@ -471,43 +479,40 @@ class ApiException extends DioException {
 
 class TimeoutException extends ApiException {
   TimeoutException({required super.requestOptions})
-      : super(
-          message: 'Connection timeout. Please try again.',
-          statusCode: 408,
-        );
+    : super(message: 'Connection timeout. Please try again.', statusCode: 408);
 }
 
 class NoInternetException extends ApiException {
   NoInternetException({required super.requestOptions})
-      : super(
-          message: 'No internet connection. Please check your network.',
-          statusCode: 0,
-        );
+    : super(
+        message: 'No internet connection. Please check your network.',
+        statusCode: 0,
+      );
 }
 
 class BadRequestException extends ApiException {
   BadRequestException({required super.message, required super.requestOptions})
-      : super(statusCode: 400);
+    : super(statusCode: 400);
 }
 
 class UnauthorizedException extends ApiException {
   UnauthorizedException({required super.message, required super.requestOptions})
-      : super(statusCode: 401);
+    : super(statusCode: 401);
 }
 
 class ForbiddenException extends ApiException {
   ForbiddenException({required super.message, required super.requestOptions})
-      : super(statusCode: 403);
+    : super(statusCode: 403);
 }
 
 class NotFoundException extends ApiException {
   NotFoundException({required super.message, required super.requestOptions})
-      : super(statusCode: 404);
+    : super(statusCode: 404);
 }
 
 class ConflictException extends ApiException {
   ConflictException({required super.message, required super.requestOptions})
-      : super(statusCode: 409);
+    : super(statusCode: 409);
 }
 
 class ValidationException extends ApiException {
@@ -523,20 +528,7 @@ class ValidationException extends ApiException {
   String toString() => 'ValidationException: $message, Errors: $errors';
 }
 
-class ServerException extends ApiException {
-  ServerException({
-    required super.message,
-    required super.statusCode,
-    required super.requestOptions,
-  });
-
-  @override
-  String toString() => 'ServerException: $message (Status: $statusCode)';
-}
-
 class UnknownApiException extends ApiException {
-  UnknownApiException({
-    required super.message,
-    required super.requestOptions,
-  }) : super(statusCode: null);
+  UnknownApiException({required super.message, required super.requestOptions})
+    : super(statusCode: null);
 }

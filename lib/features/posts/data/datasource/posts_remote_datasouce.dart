@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../../../core/error/exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../models/post_models.dart';
@@ -6,7 +7,7 @@ import '../models/post_models.dart';
 /// Abstract remote data source for Post operations
 abstract class PostRemoteDataSource {
   /// Get all posts
-  Future<List<PostModel>> getPosts();
+  Future<List<PostModel>> getPosts({Map<String, dynamic>? queryParams});
 
   /// Get single post by ID
   Future<PostModel> getPost(int id);
@@ -26,10 +27,10 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
   final ApiClient _apiClient;
 
   PostRemoteDataSourceImpl({required ApiClient apiClient})
-      : _apiClient = apiClient;
+    : _apiClient = apiClient;
 
   @override
-  Future<List<PostModel>> getPosts() async {
+  Future<List<PostModel>> getPosts({Map<String, dynamic>? queryParams}) async {
     try {
       final response = await _apiClient.get(ApiEndpoints.posts);
       // JSONPlaceholder returns direct List
@@ -38,7 +39,7 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
           .map((e) => PostModel.fromJson(e as Map<String, dynamic>))
           .toList();
     } on DioException catch (e) {
-      throw _handleException(e);
+      throw _handleDioException(e);
     }
   }
 
@@ -49,7 +50,7 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
       final data = response.data as Map<String, dynamic>;
       return PostModel.fromJson(data);
     } on DioException catch (e) {
-      throw _handleException(e);
+      throw _handleDioException(e);
     }
   }
 
@@ -60,7 +61,7 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
       final res = response.data as Map<String, dynamic>;
       return PostModel.fromJson(res);
     } on DioException catch (e) {
-      throw _handleException(e);
+      throw _handleDioException(e);
     }
   }
 
@@ -74,7 +75,7 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
       final res = response.data as Map<String, dynamic>;
       return PostModel.fromJson(res);
     } on DioException catch (e) {
-      throw _handleException(e);
+      throw _handleDioException(e);
     }
   }
 
@@ -84,15 +85,42 @@ class PostRemoteDataSourceImpl implements PostRemoteDataSource {
       await _apiClient.delete(ApiEndpoints.postDetail(id));
       return;
     } on DioException catch (e) {
-      throw _handleException(e);
+      throw _handleDioException(e);
     }
   }
 
-  /// Centralized exception handling
-  Exception _handleException(DioException e) {
-    if (e.error is Exception) {
-      return e.error as Exception;
+  /// 🎯 Convert DioException to ServerException with detailed info
+  ServerException _handleDioException(DioException e) {
+    String message = 'Something went wrong';
+    String? code;
+    int? statusCode = e.response?.statusCode;
+
+    switch (e.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        message = 'Connection timeout. Please check your internet.';
+        code = 'TIMEOUT';
+        break;
+      case DioExceptionType.badResponse:
+        message =
+            e.response?.data?['message'] ??
+            'Server error: ${e.response?.statusCode}';
+        code = 'HTTP_${e.response?.statusCode}';
+        break;
+      case DioExceptionType.connectionError:
+        message = 'No internet connection';
+        code = 'NO_CONNECTION';
+        break;
+      default:
+        message = e.message ?? 'Unknown error occurred';
+        code = 'UNKNOWN';
     }
-    return e;
+
+    return ServerException(
+      message: message,
+      code: code,
+      statusCode: statusCode,
+    );
   }
 }
